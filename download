@@ -1,0 +1,272 @@
+"""Interfaz gráfica del formulario (Tkinter). Todo se organiza con .grid()."""
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+from datos.catalogo import ASIGNATURAS, COSTO_ASIGNATURA, SERVICIOS, MAX_ASIGNATURAS
+
+
+class FormularioInscripcion:
+    def __init__(self, root):
+        self.root = root
+        self.estudiantes = []  # lista de diccionarios con las inscripciones
+
+        root.title("Inscripción de Estudiantes - UFHEC")
+        root.resizable(False, False)
+        root.columnconfigure(0, weight=1)
+
+        # ---------- Título ----------
+        tk.Label(root, text="Formulario de Inscripción", font=("Segoe UI", 18, "bold"),
+                 fg="#7A0019").grid(row=0, column=0, columnspan=2, pady=(15, 0))
+        tk.Label(root, text="Complete los datos del estudiante",
+                 font=("Segoe UI", 10)).grid(row=1, column=0, columnspan=2, pady=(0, 10))
+
+        # ---------- Datos personales ----------
+        datos = ttk.LabelFrame(root, text=" Datos del estudiante ", padding=10)
+        datos.grid(row=2, column=0, sticky="nsew", padx=(15, 8), pady=5)
+        datos.columnconfigure(1, weight=1)
+
+        self.nombre = tk.StringVar()
+        self.matricula = tk.StringVar()
+        self.correo = tk.StringVar()
+
+        ttk.Label(datos, text="Nombre completo:").grid(row=0, column=0, sticky="w", pady=4)
+        ttk.Entry(datos, textvariable=self.nombre, width=32).grid(
+            row=0, column=1, sticky="ew", padx=(8, 0), pady=4)
+
+        ttk.Label(datos, text="Matrícula:").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Entry(datos, textvariable=self.matricula).grid(
+            row=1, column=1, sticky="ew", padx=(8, 0), pady=4)
+
+        ttk.Label(datos, text="Correo:").grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Entry(datos, textvariable=self.correo).grid(
+            row=2, column=1, sticky="ew", padx=(8, 0), pady=4)
+
+        # Combobox: carrera
+        ttk.Label(datos, text="Carrera:").grid(row=3, column=0, sticky="w", pady=4)
+        self.combo_carrera = ttk.Combobox(datos, values=list(ASIGNATURAS), state="readonly")
+        self.combo_carrera.grid(row=3, column=1, sticky="ew", padx=(8, 0), pady=4)
+        self.combo_carrera.bind("<<ComboboxSelected>>", self.cambiar_carrera)
+
+        # Radiobutton: tanda
+        ttk.Label(datos, text="Tanda:").grid(row=4, column=0, sticky="w", pady=4)
+        self.tanda = tk.StringVar(value="Matutina")
+        marco_tanda = ttk.Frame(datos)
+        marco_tanda.grid(row=4, column=1, sticky="w", padx=(8, 0), pady=4)
+        for col, texto in enumerate(("Matutina", "Vespertina", "Nocturna")):
+            ttk.Radiobutton(marco_tanda, text=texto, value=texto, variable=self.tanda,
+                            command=self.cambiar_tanda).grid(row=0, column=col, padx=(0, 10))
+
+        # Radiobutton: modalidad
+        ttk.Label(datos, text="Modalidad:").grid(row=5, column=0, sticky="w", pady=4)
+        self.modalidad = tk.StringVar(value="Presencial")
+        marco_modalidad = ttk.Frame(datos)
+        marco_modalidad.grid(row=5, column=1, sticky="w", padx=(8, 0), pady=4)
+        for col, texto in enumerate(("Presencial", "Virtual")):
+            ttk.Radiobutton(marco_modalidad, text=texto, value=texto, variable=self.modalidad,
+                            command=self.cambiar_modalidad).grid(row=0, column=col, padx=(0, 10))
+
+        # ---------- Asignaturas (Listbox con rowspan) ----------
+        materias = ttk.LabelFrame(root, text=" Asignaturas ", padding=10)
+        materias.grid(row=2, column=1, rowspan=2, sticky="nsew", padx=(8, 15), pady=5)
+        materias.rowconfigure(1, weight=1)
+
+        ttk.Label(materias, text=f"Seleccione hasta {MAX_ASIGNATURAS} (clic para marcar):").grid(
+            row=0, column=0, columnspan=2, sticky="w")
+        self.lista_asignaturas = tk.Listbox(materias, selectmode="multiple", height=8,
+                                            width=30, exportselection=False)
+        self.lista_asignaturas.grid(row=1, column=0, sticky="nsew", pady=5)
+        barra = ttk.Scrollbar(materias, orient="vertical", command=self.lista_asignaturas.yview)
+        barra.grid(row=1, column=1, sticky="ns", pady=5)
+        self.lista_asignaturas.configure(yscrollcommand=barra.set)
+        self.lista_asignaturas.bind("<<ListboxSelect>>", self.validar_asignaturas)
+        self.lista_asignaturas.insert("end", "Primero elija una carrera")
+        self.lista_asignaturas.configure(state="disabled")
+
+        self.etiqueta_costo = ttk.Label(materias, text="", font=("Segoe UI", 10, "bold"))
+        self.etiqueta_costo.grid(row=2, column=0, columnspan=2, sticky="w", pady=(5, 0))
+
+        # ---------- Servicios adicionales (Checkbutton) ----------
+        extras = ttk.LabelFrame(root, text=" Servicios adicionales ", padding=10)
+        extras.grid(row=3, column=0, sticky="nsew", padx=(15, 8), pady=5)
+
+        self.servicios = {}
+        for fila, (nombre, precio) in enumerate(SERVICIOS.items()):
+            var = tk.BooleanVar()
+            ttk.Checkbutton(extras, text=f"{nombre} (RD$ {precio:,})", variable=var,
+                            command=self.actualizar_costo).grid(row=fila, column=0, sticky="w", pady=2)
+            self.servicios[nombre] = var
+
+        self.acepta = tk.BooleanVar()
+        ttk.Checkbutton(extras, text="Acepto el reglamento estudiantil", variable=self.acepta).grid(
+            row=len(SERVICIOS), column=0, sticky="w", pady=(10, 0))
+
+        # ---------- Botones ----------
+        botones = ttk.Frame(root)
+        botones.grid(row=4, column=0, columnspan=2, pady=10)
+        acciones = [("Inscribir", self.inscribir), ("Limpiar", self.limpiar),
+                    ("Ver detalle", self.ver_detalle), ("Eliminar", self.eliminar),
+                    ("Salir", self.salir)]
+        for col, (texto, comando) in enumerate(acciones):
+            ttk.Button(botones, text=texto, command=comando, width=12).grid(
+                row=0, column=col, padx=5)
+
+        # ---------- Estudiantes inscritos (Listbox) ----------
+        inscritos = ttk.LabelFrame(root, text=" Estudiantes inscritos ", padding=10)
+        inscritos.grid(row=5, column=0, columnspan=2, sticky="nsew", padx=15, pady=(0, 15))
+        inscritos.columnconfigure(0, weight=1)
+
+        self.lista_inscritos = tk.Listbox(inscritos, height=5, font=("Consolas", 10),
+                                          exportselection=False)
+        self.lista_inscritos.grid(row=0, column=0, sticky="ew")
+        self.lista_inscritos.bind("<Double-Button-1>", lambda _e: self.ver_detalle())
+
+        self.etiqueta_total = ttk.Label(inscritos, text="Total inscritos: 0")
+        self.etiqueta_total.grid(row=1, column=0, sticky="e", pady=(5, 0))
+
+        self.actualizar_costo()
+        root.protocol("WM_DELETE_WINDOW", self.salir)
+
+    # ================= Eventos =================
+    def cambiar_carrera(self, _evento=None):
+        carrera = self.combo_carrera.get()
+        self.lista_asignaturas.configure(state="normal")
+        self.lista_asignaturas.delete(0, "end")
+        for materia in ASIGNATURAS[carrera]:
+            self.lista_asignaturas.insert("end", materia)
+        self.actualizar_costo()
+        messagebox.showinfo("Carrera seleccionada",
+                            f"Ha elegido {carrera}.\nAhora seleccione sus asignaturas.")
+
+    def cambiar_tanda(self):
+        if self.tanda.get() == "Nocturna":
+            messagebox.showinfo("Tanda nocturna", "La tanda nocturna es de 6:00 p. m. a 10:00 p. m.")
+
+    def cambiar_modalidad(self):
+        if self.modalidad.get() == "Virtual" and self.servicios["Transporte"].get():
+            self.servicios["Transporte"].set(False)
+            self.actualizar_costo()
+            messagebox.showwarning("Modalidad virtual",
+                                   "El servicio de transporte se desmarcó porque la modalidad es virtual.")
+
+    def validar_asignaturas(self, _evento=None):
+        seleccion = self.lista_asignaturas.curselection()
+        if len(seleccion) > MAX_ASIGNATURAS:
+            self.lista_asignaturas.selection_clear(seleccion[-1])
+            messagebox.showwarning("Límite alcanzado",
+                                   f"Solo puede inscribir un máximo de {MAX_ASIGNATURAS} asignaturas.")
+        self.actualizar_costo()
+
+    def asignaturas_elegidas(self):
+        if not self.combo_carrera.get():
+            return []
+        return [self.lista_asignaturas.get(i) for i in self.lista_asignaturas.curselection()]
+
+    def calcular_costo(self):
+        costo = len(self.asignaturas_elegidas()) * COSTO_ASIGNATURA
+        costo += sum(precio for nombre, precio in SERVICIOS.items() if self.servicios[nombre].get())
+        return costo
+
+    def actualizar_costo(self):
+        cantidad = len(self.asignaturas_elegidas())
+        self.etiqueta_costo.config(
+            text=f"Asignaturas: {cantidad}   |   Total: RD$ {self.calcular_costo():,}")
+
+    # ================= Botones =================
+    def inscribir(self):
+        nombre = self.nombre.get().strip()
+        matricula = self.matricula.get().strip()
+        correo = self.correo.get().strip()
+        materias = self.asignaturas_elegidas()
+
+        if not nombre or not matricula or not correo:
+            messagebox.showwarning("Campos vacíos", "Complete nombre, matrícula y correo.")
+            return
+        if "@" not in correo or "." not in correo:
+            messagebox.showerror("Correo no válido", "Escriba un correo válido (ej. nombre@ufhec.edu.do).")
+            return
+        if not self.combo_carrera.get():
+            messagebox.showwarning("Carrera", "Seleccione una carrera.")
+            return
+        if not materias:
+            messagebox.showwarning("Asignaturas", "Seleccione al menos una asignatura.")
+            return
+        if not self.acepta.get():
+            messagebox.showerror("Reglamento", "Debe aceptar el reglamento estudiantil.")
+            return
+        if any(e["matricula"].lower() == matricula.lower() for e in self.estudiantes):
+            messagebox.showerror("Duplicado", f"La matrícula {matricula} ya está inscrita.")
+            return
+
+        servicios = [n for n, v in self.servicios.items() if v.get()]
+        costo = self.calcular_costo()
+        if not messagebox.askyesno("Confirmar inscripción",
+                                   f"¿Inscribir a {nombre}?\n\n"
+                                   f"Carrera: {self.combo_carrera.get()}\n"
+                                   f"Asignaturas: {len(materias)}\n"
+                                   f"Total a pagar: RD$ {costo:,}"):
+            return
+
+        self.estudiantes.append({
+            "nombre": nombre, "matricula": matricula, "correo": correo,
+            "carrera": self.combo_carrera.get(), "tanda": self.tanda.get(),
+            "modalidad": self.modalidad.get(), "materias": materias,
+            "servicios": servicios, "costo": costo,
+        })
+        self.lista_inscritos.insert("end", f"{matricula:<16}{nombre:<28}{self.combo_carrera.get()}")
+        self.etiqueta_total.config(text=f"Total inscritos: {len(self.estudiantes)}")
+        messagebox.showinfo("Inscripción exitosa", f"{nombre} fue inscrito correctamente.")
+        self.limpiar(preguntar=False)
+
+    def limpiar(self, preguntar=True):
+        if preguntar and not messagebox.askyesno("Limpiar", "¿Desea borrar los datos del formulario?"):
+            return
+        self.nombre.set("")
+        self.matricula.set("")
+        self.correo.set("")
+        self.combo_carrera.set("")
+        self.tanda.set("Matutina")
+        self.modalidad.set("Presencial")
+        self.acepta.set(False)
+        for var in self.servicios.values():
+            var.set(False)
+        self.lista_asignaturas.delete(0, "end")
+        self.lista_asignaturas.insert("end", "Primero elija una carrera")
+        self.lista_asignaturas.configure(state="disabled")
+        self.actualizar_costo()
+
+    def indice_inscrito(self):
+        seleccion = self.lista_inscritos.curselection()
+        if not seleccion:
+            messagebox.showwarning("Sin selección", "Seleccione un estudiante de la lista de inscritos.")
+            return None
+        return seleccion[0]
+
+    def ver_detalle(self):
+        indice = self.indice_inscrito()
+        if indice is None:
+            return
+        e = self.estudiantes[indice]
+        messagebox.showinfo("Detalle del estudiante",
+                            f"Nombre: {e['nombre']}\n"
+                            f"Matrícula: {e['matricula']}\n"
+                            f"Correo: {e['correo']}\n"
+                            f"Carrera: {e['carrera']}\n"
+                            f"Tanda: {e['tanda']}  |  Modalidad: {e['modalidad']}\n\n"
+                            f"Asignaturas:\n  - " + "\n  - ".join(e["materias"]) + "\n\n"
+                            f"Servicios: {', '.join(e['servicios']) or 'Ninguno'}\n"
+                            f"Total a pagar: RD$ {e['costo']:,}")
+
+    def eliminar(self):
+        indice = self.indice_inscrito()
+        if indice is None:
+            return
+        nombre = self.estudiantes[indice]["nombre"]
+        if messagebox.askyesno("Eliminar", f"¿Seguro que desea eliminar la inscripción de {nombre}?"):
+            self.estudiantes.pop(indice)
+            self.lista_inscritos.delete(indice)
+            self.etiqueta_total.config(text=f"Total inscritos: {len(self.estudiantes)}")
+            messagebox.showinfo("Eliminado", f"La inscripción de {nombre} fue eliminada.")
+
+    def salir(self):
+        if messagebox.askokcancel("Salir", "¿Desea cerrar el formulario?"):
+            self.root.destroy()
